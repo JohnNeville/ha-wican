@@ -215,6 +215,8 @@ without deleting and re-adding the integration.
   proxy).
 - If no local HTTP Home Assistant URL is available, WiCAN-Pro `v4.49+` can fall
   back to a single external HTTPS webhook URL.
+- When the **Local network URL** is an https address (a reverse proxy), a
+  WiCAN-Pro gets it in place of the local HTTP URL.
 
 #### Home Assistant with SSL on its own web server
 With `ssl_certificate` and `ssl_key` under `http:` in `configuration.yaml`, Home

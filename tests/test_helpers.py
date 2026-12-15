@@ -336,15 +336,31 @@ def test_plain_server_is_unchanged(hass: HomeAssistant) -> None:
 def test_plain_server_behind_an_https_local_url(hass: HomeAssistant) -> None:
     """An https Local network URL (a reverse proxy) on a plain-http server.
 
-    The server still answers plain http on its own address, which is the
-    one address every device can use.
+    A device with TLS uses it: the server's own port may not be reachable.
+    Any other device can only use the plain http address.
     """
     _server(hass, ssl=False, internal=f"https://{HA_NAME}")
+    by_proxy = f"https://{HA_NAME}/api/webhook/wid"
 
     assert resolve_device_webhook_urls(hass, "wid") == [BY_IP_HTTP]
+    assert resolve_device_webhook_urls(hass, "wid", device_tls=False) == [BY_IP_HTTP]
+    assert resolve_device_webhook_urls(hass, "wid", device_tls=True) == [by_proxy]
+
+
+def test_https_local_url_keeps_a_different_internet_url_as_failover(
+    hass: HomeAssistant,
+) -> None:
+    """The Internet URL stays second when it differs from the Local one."""
+    _server(
+        hass,
+        ssl=False,
+        internal=f"https://{HA_NAME}",
+        external="https://remote.example.org",
+    )
+
     assert resolve_device_webhook_urls(hass, "wid", device_tls=True) == [
-        BY_IP_HTTP,
         f"https://{HA_NAME}/api/webhook/wid",
+        "https://remote.example.org/api/webhook/wid",
     ]
 
 
