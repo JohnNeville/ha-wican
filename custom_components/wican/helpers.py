@@ -176,6 +176,23 @@ def resolve_local_webhook_url(
     raise NoURLAvailableError
 
 
+def _https_local_network_url(hass: HomeAssistant, webhook_id: str) -> str | None:
+    """Return the webhook URL on the Local network URL, if that is https.
+
+    On a plain-http server such a URL is a reverse proxy in front of it,
+    which can be the only way in (the server's own port is not reachable).
+    """
+    if not (internal_url := hass.config.internal_url):
+        return None
+    try:
+        return _ensure_allowed_webhook_scheme(
+            build_webhook_url(internal_url, webhook_id),
+            allowed_schemes={"https"},
+        )
+    except NoURLAvailableError:
+        return None
+
+
 def resolve_external_webhook_url(hass: HomeAssistant, webhook_id: str) -> str:
     """Resolve the preferred external webhook URL for cloud or remote access."""
     external_base = get_url(
@@ -218,7 +235,8 @@ def resolve_device_webhook_urls(
 
     A plain-http server: the local http URL, and for a TLS device the
     Internet https URL behind it as the failover (alone when there is no
-    local http URL).
+    local http URL). A TLS device gets the Local network URL instead of
+    the local http one when the user has set it to an https address.
 
     A server with SSL on answers HTTPS only: the local https URL, then the
     Internet https URL. A device that is not known yet is offered them
@@ -231,18 +249,22 @@ def resolve_device_webhook_urls(
 
     offer_https = uses_ssl or device_tls is True
 
-    try:
-        local_url = resolve_local_webhook_url(
-            hass,
-            webhook_id,
-            fallback_url=fallback_url,
-            require_current_request=require_current_request,
-        )
-    except NoURLAvailableError:
-        if not offer_https:
-            raise
-        # Only the Internet URL is left (NoURLAvailableError without one).
-        return [resolve_external_https_webhook_url(hass, webhook_id)]
+    local_url = (
+        _https_local_network_url(hass, webhook_id) if device_tls is True else None
+    )
+    if local_url is None:
+        try:
+            local_url = resolve_local_webhook_url(
+                hass,
+                webhook_id,
+                fallback_url=fallback_url,
+                require_current_request=require_current_request,
+            )
+        except NoURLAvailableError:
+            if not offer_https:
+                raise
+            # Only the Internet URL is left (NoURLAvailableError without one).
+            return [resolve_external_https_webhook_url(hass, webhook_id)]
 
     urls = [local_url]
     if offer_https:
