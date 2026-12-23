@@ -51,6 +51,7 @@ class MeatPiRuntimeData:
     # change of it reloads every entry (see _async_entry_updated).
     release_definitions: bool = False
     zones: list[str] | None = None  # the chosen zones, as last registered
+    zone_networks: dict[str, str] | None = None  # their WiFi names, likewise
     device_host: str | None = None
     device_ip: str | None = None
     # Device-reported VPN tunnel address (WireGuard/Tailscale), used as the

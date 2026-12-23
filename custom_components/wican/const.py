@@ -14,6 +14,10 @@ CONF_HAS_REPORTED_GPS = "has_reported_gps"
 CONF_POST_INTERVAL = "post_interval"
 # Zones whose crossing makes the device push at once.
 CONF_ZONES = "zones"
+# WiFi names found only in a zone, by zone entity id, comma-separated.
+CONF_ZONE_NETWORKS = "zone_networks"
+ZONE_NETWORKS_MAX_BYTES = 71  # per zone, what the firmware holds
+ALL_NETWORKS_MAX_BYTES = 400  # keeps the settings within a push reply
 MAX_ZONES = 8  # what the firmware holds
 ZONE_NAME_MAX_BYTES = 23
 DEFAULT_POST_INTERVAL = 15  # seconds

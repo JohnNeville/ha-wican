@@ -9,7 +9,7 @@ from homeassistant.components.diagnostics import REDACTED, async_redact_data
 from homeassistant.const import CONF_TOKEN, CONF_WEBHOOK_ID
 from homeassistant.helpers import entity_registry as er
 
-from .const import CONF_READS_PUSH_REPLY
+from .const import CONF_READS_PUSH_REPLY, CONF_ZONE_NETWORKS
 from .device_tls import entry_fingerprint, format_fingerprint
 from .history import HistorySync
 
@@ -176,7 +176,9 @@ async def async_get_config_entry_diagnostics(
             "entry_id": config_entry.entry_id,
             "unique_id": config_entry.unique_id,
             "data": entry_data,
-            "options": dict(config_entry.options),
+            "options": async_redact_data(
+                    dict(config_entry.options), {CONF_ZONE_NETWORKS},
+                ),
         },
         "device_info": {
             "device_type": config_entry.data.get("device_type"),

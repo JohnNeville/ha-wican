@@ -34,7 +34,10 @@ from .const import (
     CONF_POST_INTERVAL,
     CONF_RELEASE_DEFINITIONS,
     CONF_TLS_FINGERPRINT,
+    CONF_ZONE_NETWORKS,
     CONF_ZONES,
+    ALL_NETWORKS_MAX_BYTES,
+    ZONE_NETWORKS_MAX_BYTES,
     MAX_ZONES,
     DEFAULT_HISTORY_PREFER_LIVE,
     DEFAULT_HISTORY_STATES,
@@ -813,6 +816,7 @@ class MeatPiOptionsFlow(config_entries.OptionsFlow):
 
     def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
         self._initial_options = dict(config_entry.options)
+        self._pending: dict[str, Any] = {}
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         options = dict(self.config_entry.options) if self.hass is not None else self._initial_options
@@ -822,6 +826,13 @@ class MeatPiOptionsFlow(config_entries.OptionsFlow):
             if CONF_ZONES in options and CONF_ZONES not in user_input:
                 user_input = {**user_input, CONF_ZONES: []}
             if len(user_input.get(CONF_ZONES, [])) <= MAX_ZONES:
+                if CONF_ZONE_NETWORKS in options:
+                    user_input = {
+                        **user_input, CONF_ZONE_NETWORKS: options[CONF_ZONE_NETWORKS],
+                    }
+                if user_input.get(CONF_ZONES):
+                    self._pending = user_input
+                    return await self.async_step_networks()
                 return self.async_create_entry(title="", data=user_input)
             errors[CONF_ZONES] = "too_many_zones"
             options = user_input
@@ -882,6 +893,44 @@ class MeatPiOptionsFlow(config_entries.OptionsFlow):
         )
         return self.async_show_form(
             step_id="init", data_schema=data_schema, errors=errors,
+        )
+
+    async def async_step_networks(
+        self, user_input: dict[str, Any] | None = None,
+    ) -> ConfigFlowResult:
+        """Ask for the WiFi names found only in each chosen zone."""
+        chosen: list[str] = self._pending[CONF_ZONES]
+        known: dict[str, str] = self._pending.get(CONF_ZONE_NETWORKS, {})
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            networks = {}
+            for entity_id in chosen:
+                names = user_input.get(entity_id, "").split(",")
+                joined = ",".join(n.strip() for n in names if n.strip())
+                if joined:
+                    networks[entity_id] = joined
+            sizes = [len(value.encode()) for value in networks.values()]
+            if (
+                max(sizes, default=0) <= ZONE_NETWORKS_MAX_BYTES
+                and sum(sizes) <= ALL_NETWORKS_MAX_BYTES
+            ):
+                data = {**self._pending, CONF_ZONE_NETWORKS: networks}
+                return self.async_create_entry(title="", data=data)
+            errors["base"] = "networks_too_long"
+            known = user_input
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    entity_id,
+                    description={"suggested_value": known.get(entity_id, "")},
+                ): TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
+                for entity_id in chosen
+            },
+        )
+        return self.async_show_form(
+            step_id="networks", data_schema=schema, errors=errors,
         )
 
 

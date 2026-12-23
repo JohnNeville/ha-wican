@@ -86,9 +86,14 @@
   },
   "options": {
     "error": {
-      "too_many_zones": "Choose 8 zones at most."
+      "too_many_zones": "Choose 8 zones at most.",
+      "networks_too_long": "The network names are too long: 71 characters per zone, 400 in all."
     },
     "step": {
+      "networks": {
+        "title": "WiFi in your zones",
+        "description": "Optional. For each zone, the WiFi networks found only there, separated by commas. When GPS has no fix and the device is on one of them, it reports the center of that zone. Leave out hotspots that move and common public network names."
+      },
       "init": {
         "data": {
           "post_interval": "Post interval (seconds)",
