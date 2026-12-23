@@ -77,6 +77,9 @@ from .const import (
     CONF_READS_PUSH_REPLY,
     CONF_RELEASE_DEFINITIONS,
     CONF_TLS_FINGERPRINT,
+    CONF_ZONES,
+    MAX_ZONES,
+    ZONE_NAME_MAX_BYTES,
     DEFAULT_HISTORY_SYNC,
     DEFAULT_POST_INTERVAL,
     DEFAULT_RELEASE_DEFINITIONS,
@@ -282,7 +285,7 @@ def _build_webhook_payload(
     hass: HomeAssistant,
     entry: MeatPiConfigEntry,
     post_interval: int,
-) -> dict[str, str | bool | int | list[str]]:
+) -> dict[str, Any]:
     """Build the webhook registration payload for the device firmware.
 
     Raises NoPlainHttpURLError when Home Assistant's web server has SSL on
@@ -296,7 +299,7 @@ def _build_webhook_payload(
         fallback_url=entry.data.get("webhook_url"),
     )
 
-    payload: dict[str, str | bool | int | list[str]] = {
+    payload: dict[str, Any] = {
         "url": urls[0],
         "enabled": True,
         "interval": post_interval,
@@ -307,7 +310,49 @@ def _build_webhook_payload(
     if len(urls) > 1:
         payload["urls"] = urls
 
+    zones = _zone_payload(hass, entry)
+    if zones is not None:
+        payload["zones"] = zones
+
     return payload
+
+
+def _zone_payload(
+    hass: HomeAssistant, entry: MeatPiConfigEntry,
+) -> list[dict[str, Any]] | None:
+    """Return the chosen zones for the device, or None to leave its zones be.
+
+    None while the option was never set, and while none of the chosen zones
+    exists (a zone integration still loading must not clear the device).
+    An emptied choice is an empty list, which clears them.
+    """
+    chosen = entry.options.get(CONF_ZONES)
+    if chosen is None:
+        return None
+
+    zones: list[dict[str, Any]] = []
+    for entity_id in chosen[:MAX_ZONES]:
+        state = hass.states.get(entity_id)
+        if state is None:
+            continue
+        latitude = state.attributes.get("latitude")
+        longitude = state.attributes.get("longitude")
+        radius = state.attributes.get("radius")
+        if latitude is None or longitude is None or radius is None:
+            continue
+        name = state.name.encode()[:ZONE_NAME_MAX_BYTES].decode(errors="ignore")
+        zones.append(
+            {
+                "name": name,
+                "latitude": round(float(latitude), 6),
+                "longitude": round(float(longitude), 6),
+                "radius": max(1, round(float(radius))),
+            },
+        )
+
+    if chosen and not zones:
+        return None
+    return zones
 
 
 def _ensure_http_scheme(value: str | None) -> str | None:
@@ -1348,6 +1393,7 @@ async def async_setup_entry(  # noqa: C901, PLR0915
         release_definitions=entry.options.get(
             CONF_RELEASE_DEFINITIONS, DEFAULT_RELEASE_DEFINITIONS,
         ),
+        zones=entry.options.get(CONF_ZONES),
         device_host=entry.data.get("host"),
         device_ip=entry.data.get("ip"),
         device_vpn_ip=_validated_vpn_ip(entry.data.get("vpn_ip")),
@@ -2755,8 +2801,8 @@ async def _async_register_webhook_on_device(  # noqa: C901, PLR0911, PLR0912, PL
 async def _async_entry_updated(hass: HomeAssistant, entry: MeatPiConfigEntry) -> None:
     """Apply changed options without reloading the entry.
 
-    A new post interval is sent to the device by re-registering the
-    webhook. The keep-last-values option only changes what entities show,
+    A new post interval or choice of zones is sent to the device by
+    re-registering the webhook. The keep-last-values option only changes what entities show,
     so it is applied here in Home Assistant and nothing is sent: that
     option is typically changed while the device is asleep, when a
     registration attempt can only fail and raise its repair issue.
@@ -2780,12 +2826,14 @@ async def _async_entry_updated(hass: HomeAssistant, entry: MeatPiConfigEntry) ->
         return
 
     post_interval = entry.options.get(CONF_POST_INTERVAL, DEFAULT_POST_INTERVAL)
-    if post_interval == runtime.post_interval:
+    zones = entry.options.get(CONF_ZONES)
+    if post_interval == runtime.post_interval and zones == runtime.zones:
         # The listener also fires for entry data updates (device-reported
         # info, PID definitions): nothing the device needs to hear about.
         return
     runtime.post_interval = post_interval
-    # The device lacks the new interval whatever an earlier release gave it.
+    runtime.zones = zones
+    # The device lacks the new settings whatever an earlier release gave it.
     if CONF_HELD_BY_EARLIER_RELEASE in entry.data:
         data = dict(entry.data)
         del data[CONF_HELD_BY_EARLIER_RELEASE]

@@ -13,7 +13,13 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_TOKEN, CONF_WEBHO
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.network import NoURLAvailableError
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 import voluptuous as vol
 from yarl import URL
 
@@ -28,6 +34,8 @@ from .const import (
     CONF_POST_INTERVAL,
     CONF_RELEASE_DEFINITIONS,
     CONF_TLS_FINGERPRINT,
+    CONF_ZONES,
+    MAX_ZONES,
     DEFAULT_HISTORY_PREFER_LIVE,
     DEFAULT_HISTORY_STATES,
     DEFAULT_HISTORY_STATES_STEP,
@@ -807,10 +815,17 @@ class MeatPiOptionsFlow(config_entries.OptionsFlow):
         self._initial_options = dict(config_entry.options)
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
-
         options = dict(self.config_entry.options) if self.hass is not None else self._initial_options
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            # A cleared entity list is left out of the input altogether.
+            if CONF_ZONES in options and CONF_ZONES not in user_input:
+                user_input = {**user_input, CONF_ZONES: []}
+            if len(user_input.get(CONF_ZONES, [])) <= MAX_ZONES:
+                return self.async_create_entry(title="", data=user_input)
+            errors[CONF_ZONES] = "too_many_zones"
+            options = user_input
+
         data_schema = vol.Schema(
             {
                 vol.Required(
@@ -857,9 +872,17 @@ class MeatPiOptionsFlow(config_entries.OptionsFlow):
                         CONF_RELEASE_DEFINITIONS, DEFAULT_RELEASE_DEFINITIONS,
                     ),
                 ): bool,
+                vol.Optional(
+                    CONF_ZONES,
+                    description={"suggested_value": options.get(CONF_ZONES, [])},
+                ): EntitySelector(
+                    EntitySelectorConfig(domain="zone", multiple=True),
+                ),
             },
         )
-        return self.async_show_form(step_id="init", data_schema=data_schema)
+        return self.async_show_form(
+            step_id="init", data_schema=data_schema, errors=errors,
+        )
 
 
 def _format_http_url(address: str | None, port: int | None) -> str | None:

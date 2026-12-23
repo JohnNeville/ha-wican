@@ -12,6 +12,10 @@ MANUFACTURER = "MeatPi"
 CONF_DEVICE_TYPE = "device_type"
 CONF_HAS_REPORTED_GPS = "has_reported_gps"
 CONF_POST_INTERVAL = "post_interval"
+# Zones whose crossing makes the device push at once.
+CONF_ZONES = "zones"
+MAX_ZONES = 8  # what the firmware holds
+ZONE_NAME_MAX_BYTES = 23
 DEFAULT_POST_INTERVAL = 15  # seconds
 MIN_POST_INTERVAL = 1
 MAX_POST_INTERVAL = 3600

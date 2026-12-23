@@ -50,6 +50,7 @@ class MeatPiRuntimeData:
     # Whether the entry set up with the release-definitions option on; a
     # change of it reloads every entry (see _async_entry_updated).
     release_definitions: bool = False
+    zones: list[str] | None = None  # the chosen zones, as last registered
     device_host: str | None = None
     device_ip: str | None = None
     # Device-reported VPN tunnel address (WireGuard/Tailscale), used as the
