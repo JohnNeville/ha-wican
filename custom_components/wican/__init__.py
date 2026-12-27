@@ -77,7 +77,6 @@ from .const import (
     CONF_READS_PUSH_REPLY,
     CONF_RELEASE_DEFINITIONS,
     CONF_TLS_FINGERPRINT,
-    CONF_ZONE_NETWORKS,
     CONF_ZONES,
     MAX_ZONES,
     ZONE_NAME_MAX_BYTES,
@@ -331,7 +330,6 @@ def _zone_payload(
     if chosen is None:
         return None
 
-    networks = entry.options.get(CONF_ZONE_NETWORKS, {})
     zones: list[dict[str, Any]] = []
     for entity_id in chosen[:MAX_ZONES]:
         state = hass.states.get(entity_id)
@@ -351,8 +349,6 @@ def _zone_payload(
                 "radius": max(1, round(float(radius))),
             },
         )
-        if networks.get(entity_id):
-            zones[-1]["networks"] = networks[entity_id]
 
     if chosen and not zones:
         return None
@@ -1398,7 +1394,6 @@ async def async_setup_entry(  # noqa: C901, PLR0915
             CONF_RELEASE_DEFINITIONS, DEFAULT_RELEASE_DEFINITIONS,
         ),
         zones=entry.options.get(CONF_ZONES),
-        zone_networks=entry.options.get(CONF_ZONE_NETWORKS),
         device_host=entry.data.get("host"),
         device_ip=entry.data.get("ip"),
         device_vpn_ip=_validated_vpn_ip(entry.data.get("vpn_ip")),
@@ -2832,18 +2827,12 @@ async def _async_entry_updated(hass: HomeAssistant, entry: MeatPiConfigEntry) ->
 
     post_interval = entry.options.get(CONF_POST_INTERVAL, DEFAULT_POST_INTERVAL)
     zones = entry.options.get(CONF_ZONES)
-    zone_networks = entry.options.get(CONF_ZONE_NETWORKS)
-    if (
-        post_interval == runtime.post_interval
-        and zones == runtime.zones
-        and zone_networks == runtime.zone_networks
-    ):
+    if post_interval == runtime.post_interval and zones == runtime.zones:
         # The listener also fires for entry data updates (device-reported
         # info, PID definitions): nothing the device needs to hear about.
         return
     runtime.post_interval = post_interval
     runtime.zones = zones
-    runtime.zone_networks = zone_networks
     # The device lacks the new settings whatever an earlier release gave it.
     if CONF_HELD_BY_EARLIER_RELEASE in entry.data:
         data = dict(entry.data)
